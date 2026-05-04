@@ -1,4 +1,4 @@
-﻿@model MvcMusicStore.Models.LoginModel
+@model MvcMusicStore.Models.LoginModel
 
 @{
     ViewBag.Title = "Log in";
@@ -42,9 +42,15 @@
 
 <section class="social" id="socialLoginForm">
     <h2>Use another service to log in.</h2>
-    @Html.Action("ExternalLoginsList", new { ReturnUrl = ViewBag.ReturnUrl })
+    @await Html.PartialAsync("ExternalLoginsList", (object)new { ReturnUrl = ViewBag.ReturnUrl })
 </section>
 
 @section Scripts {
-    @Scripts.Render("~/bundles/jqueryval")
+    <script src="~/Scripts/jquery.unobtrusive-ajax.min.js"></script>
+<script src="~/Scripts/jquery.unobtrusive-ajax.js"></script>
+<script src="~/Scripts/jquery.validate.min.js"></script>
+<script src="~/Scripts/jquery.validate.js"></script>
+<script src="~/Scripts/jquery.validate.unobtrusive.js"></script>
+<script src="~/Scripts/jquery.validate.unobtrusive.min.js"></script>
+<script src="~/Scripts/jquery.validate-vsdoc.js"></script>
 }

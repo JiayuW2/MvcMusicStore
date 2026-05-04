@@ -1,14 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
-using System.Data.Entity;
 
 namespace MvcMusicStore.Models
 {
-    public class SampleData : DropCreateDatabaseIfModelChanges<MusicStoreEntities>
+    public class SampleData
     {
-        protected override void Seed(MusicStoreEntities context)
+        public static void Initialize(MusicStoreEntities context)
+        {
+            context.Database.EnsureCreated();
+            if (context.Genres.Any() || context.Artists.Any() || context.Albums.Any())
+                return;
+            Seed(context);
+        }
+
+        private static void Seed(MusicStoreEntities context)
         {
             const string imgUrl = "~/Images/placeholder.png";
             var genres = AddGenres(context);

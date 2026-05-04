@@ -1,13 +1,19 @@
 using System.Linq;
-using System.Web.Mvc;
 using MvcMusicStore.Models;
 using MvcMusicStore.ViewModels;
+using Microsoft.AspNetCore.Mvc;
+
 
 namespace MvcMusicStore.Controllers
 {
     public class ShoppingCartController : Controller
     {
-        MusicStoreEntities storeDB = new MusicStoreEntities();
+        private readonly MusicStoreEntities storeDB;
+
+        public ShoppingCartController(MusicStoreEntities storeDB)
+        {
+            this.storeDB = storeDB;
+        }
         //
         // GET: /ShoppingCart/
         public ActionResult Index()
@@ -51,7 +57,6 @@ namespace MvcMusicStore.Controllers
             return Json(results);
         }
 
-        [ChildActionOnly]
         public ActionResult CartSummary()
         {
             var cart = ShoppingCart.GetCart(storeDB, this.HttpContext);

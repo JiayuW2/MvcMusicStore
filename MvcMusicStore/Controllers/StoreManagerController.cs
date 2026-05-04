@@ -1,18 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Data.Entity;
+using Microsoft.EntityFrameworkCore;
 using System.Linq;
 using System.Web;
-using System.Web.Mvc;
 using MvcMusicStore.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+
 
 namespace MvcMusicStore.Controllers
 {
     [Authorize(Roles = "Administrator")]
     public class StoreManagerController : Controller
     {
-        private MusicStoreEntities db = new MusicStoreEntities();
+        private readonly MusicStoreEntities db;
+
+        public StoreManagerController(MusicStoreEntities db)
+        {
+            this.db = db;
+        }
         //
         // GET: /StoreManager/
         public ActionResult Index()
@@ -28,7 +36,7 @@ namespace MvcMusicStore.Controllers
             Album album = db.Albums.Find(id);
             if (album == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
 
             return View(album);
@@ -67,7 +75,7 @@ namespace MvcMusicStore.Controllers
             Album album = db.Albums.Find(id);
             if (album == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
 
             ViewBag.GenreId = new SelectList(db.Genres, "GenreId", "Name", album.GenreId);
@@ -99,7 +107,7 @@ namespace MvcMusicStore.Controllers
             Album album = db.Albums.Find(id);
             if (album == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
 
             return View(album);
@@ -116,10 +124,6 @@ namespace MvcMusicStore.Controllers
             return RedirectToAction("Index");
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            db.Dispose();
-            base.Dispose(disposing);
-        }
+
     }
 }

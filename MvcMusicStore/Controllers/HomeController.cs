@@ -1,14 +1,20 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Web;
-using System.Web.Mvc;
 using MvcMusicStore.Models;
+using Microsoft.AspNetCore.Mvc;
+
 
 namespace MvcMusicStore.Controllers
 {
     public class HomeController : Controller
     {
-        private MusicStoreEntities storeDB = new MusicStoreEntities();
+        private readonly MusicStoreEntities storeDB;
+
+        public HomeController(MusicStoreEntities storeDB)
+        {
+            this.storeDB = storeDB;
+        }
         //
         // GET: /Home/
         public ActionResult Index()

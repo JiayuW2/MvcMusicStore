@@ -1,15 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Transactions;
-using System.Web;
-using System.Web.Mvc;
-using System.Web.Security;
-using DotNetOpenAuth.AspNet;
-using Microsoft.Web.WebPages.OAuth;
-using WebMatrix.WebData;
+using System.Security.Claims;
+
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+
 using MvcMusicStore.Filters;
 using MvcMusicStore.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+
 
 namespace MvcMusicStore.Controllers
 {
@@ -31,9 +38,9 @@ namespace MvcMusicStore.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
-        public ActionResult Login(LoginModel model, string returnUrl)
+        public async Task<ActionResult> Login(LoginModel model, string returnUrl)
         {
-            if (ModelState.IsValid && WebSecurity.Login(model.UserName, model.Password, persistCookie: model.RememberMe))
+            if (ModelState.IsValid && (await HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>().PasswordSignInAsync(model.UserName, model.Password, model.RememberMe, lockoutOnFailure: false)).Succeeded)
             {
                 // Migrate the user's shopping cart
                 MigrateShoppingCart(model.UserName);
@@ -47,21 +54,21 @@ namespace MvcMusicStore.Controllers
 
         private void MigrateShoppingCart(string UserName)
         {
-            var storeDb = new MusicStoreEntities();
+            var storeDb = HttpContext.RequestServices.GetRequiredService<MusicStoreEntities>();
             // Associate shopping cart items with logged-in user
             var cart = ShoppingCart.GetCart(storeDb, this.HttpContext);
             cart.MigrateCart(UserName);
             storeDb.SaveChanges();
-            Session[ShoppingCart.CartSessionKey] = UserName;
+            HttpContext.Session.SetString(ShoppingCart.CartSessionKey, UserName);
         }
 
         //
         // POST: /Account/LogOff
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult LogOff()
+        public async Task<ActionResult> LogOff()
         {
-            WebSecurity.Logout();
+            await HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>().SignOutAsync();
             return RedirectToAction("Index", "Home");
         }
 
@@ -78,22 +85,28 @@ namespace MvcMusicStore.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
-        public ActionResult Register(RegisterModel model)
+        public async Task<ActionResult> Register(RegisterModel model)
         {
             if (ModelState.IsValid)
             {
                 // Attempt to register the user
                 try
                 {
-                    WebSecurity.CreateUserAndAccount(model.UserName, model.Password);
-                    WebSecurity.Login(model.UserName, model.Password);
-                    // Migrate the newly registered user's shopping cart
-                    MigrateShoppingCart(model.UserName);
-                    return RedirectToAction("Index", "Home");
+                    var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+                    var signInManager2 = HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+                    var newUser = new IdentityUser { UserName = model.UserName };
+                    var identityResult = await userManager.CreateAsync(newUser, model.Password);
+                    if (identityResult.Succeeded)
+                    {
+                        await signInManager2.SignInAsync(newUser, isPersistent: false);
+                        // Migrate the newly registered user's shopping cart
+                        MigrateShoppingCart(model.UserName);
+                        return RedirectToAction("Index", "Home");
+                    }
                 }
-                catch (MembershipCreateUserException e)
+                catch (Exception e)
                 {
-                    ModelState.AddModelError("", ErrorCodeToString(e.StatusCode));
+                    ModelState.AddModelError("", e.Message);
                 }
             }
 
@@ -105,23 +118,23 @@ namespace MvcMusicStore.Controllers
         // POST: /Account/Disassociate
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Disassociate(string provider, string providerUserId)
+        public async Task<ActionResult> Disassociate(string provider, string providerUserId)
         {
-            string ownerAccount = OAuthWebSecurity.GetUserName(provider, providerUserId);
+            var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+            // Find the user that owns this external login
+            var ownerUser = await userManager.FindByLoginAsync(provider, providerUserId);
+            string ownerAccount = ownerUser?.UserName;
             ManageMessageId? message = null;
             // Only disassociate the account if the currently logged in user is the owner
             if (ownerAccount == User.Identity.Name)
             {
-                // Use a transaction to prevent the user from deleting their last login credential
-                using (var scope = new TransactionScope(TransactionScopeOption.Required, new TransactionOptions{IsolationLevel = IsolationLevel.Serializable}))
+                var currentUser = await userManager.FindByNameAsync(User.Identity.Name);
+                bool hasLocalAccount = await userManager.HasPasswordAsync(currentUser);
+                var logins = await userManager.GetLoginsAsync(currentUser);
+                if (hasLocalAccount || logins.Count > 1)
                 {
-                    bool hasLocalAccount = OAuthWebSecurity.HasLocalAccount(WebSecurity.GetUserId(User.Identity.Name));
-                    if (hasLocalAccount || OAuthWebSecurity.GetAccountsFromUserName(User.Identity.Name).Count > 1)
-                    {
-                        OAuthWebSecurity.DeleteAccount(provider, providerUserId);
-                        scope.Complete();
-                        message = ManageMessageId.RemoveLoginSuccess;
-                    }
+                    await userManager.RemoveLoginAsync(currentUser, provider, providerUserId);
+                    message = ManageMessageId.RemoveLoginSuccess;
                 }
             }
 
@@ -135,10 +148,13 @@ namespace MvcMusicStore.Controllers
 
         //
         // GET: /Account/Manage
-        public ActionResult Manage(ManageMessageId? message)
+        public async Task<ActionResult> Manage(ManageMessageId? message)
         {
+            var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+            var currentUser = await userManager.FindByNameAsync(User.Identity.Name);
+            bool hasLocalAccount = currentUser != null && await userManager.HasPasswordAsync(currentUser);
             ViewBag.StatusMessage = message == ManageMessageId.ChangePasswordSuccess ? "Your password has been changed." : message == ManageMessageId.SetPasswordSuccess ? "Your password has been set." : message == ManageMessageId.RemoveLoginSuccess ? "The external login was removed." : "";
-            ViewBag.HasLocalPassword = OAuthWebSecurity.HasLocalAccount(WebSecurity.GetUserId(User.Identity.Name));
+            ViewBag.HasLocalPassword = hasLocalAccount;
             ViewBag.ReturnUrl = Url.Action("Manage");
             return View();
         }
@@ -147,20 +163,22 @@ namespace MvcMusicStore.Controllers
         // POST: /Account/Manage
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Manage(LocalPasswordModel model)
+        public async Task<ActionResult> Manage(LocalPasswordModel model)
         {
-            bool hasLocalAccount = OAuthWebSecurity.HasLocalAccount(WebSecurity.GetUserId(User.Identity.Name));
+            var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+            var currentUser = await userManager.FindByNameAsync(User.Identity.Name);
+            bool hasLocalAccount = currentUser != null && await userManager.HasPasswordAsync(currentUser);
             ViewBag.HasLocalPassword = hasLocalAccount;
             ViewBag.ReturnUrl = Url.Action("Manage");
             if (hasLocalAccount)
             {
                 if (ModelState.IsValid)
                 {
-                    // ChangePassword will throw an exception rather than return false in certain failure scenarios.
                     bool changePasswordSucceeded;
                     try
                     {
-                        changePasswordSucceeded = WebSecurity.ChangePassword(User.Identity.Name, model.OldPassword, model.NewPassword);
+                        var result = await userManager.ChangePasswordAsync(currentUser, model.OldPassword, model.NewPassword);
+                        changePasswordSucceeded = result.Succeeded;
                     }
                     catch (Exception)
                     {
@@ -186,7 +204,7 @@ namespace MvcMusicStore.Controllers
             {
                 // User does not have a local password so remove any validation errors caused by a missing
                 // OldPassword field
-                ModelState state = ModelState["OldPassword"];
+                ModelStateEntry state = ModelState["OldPassword"];
                 if (state != null)
                 {
                     state.Errors.Clear();
@@ -196,17 +214,24 @@ namespace MvcMusicStore.Controllers
                 {
                     try
                     {
-                        WebSecurity.CreateAccount(User.Identity.Name, model.NewPassword);
-                        return RedirectToAction("Manage", new
+                        var result = await userManager.AddPasswordAsync(currentUser, model.NewPassword);
+                        if (result.Succeeded)
                         {
-                        Message = ManageMessageId.SetPasswordSuccess
-                        }
+                            return RedirectToAction("Manage", new
+                            {
+                            Message = ManageMessageId.SetPasswordSuccess
+                            }
 
-                        );
+                            );
+                        }
+                        else
+                        {
+                            ModelState.AddModelError("", string.Join("; ", result.Errors.Select(e => e.Description)));
+                        }
                     }
                     catch (Exception e)
                     {
-                        ModelState.AddModelError("", e);
+                        ModelState.AddModelError("", e.Message);
                     }
                 }
             }
@@ -233,37 +258,39 @@ namespace MvcMusicStore.Controllers
         //
         // GET: /Account/ExternalLoginCallback
         [AllowAnonymous]
-        public ActionResult ExternalLoginCallback(string returnUrl)
+        public async Task<ActionResult> ExternalLoginCallback(string returnUrl)
         {
-            AuthenticationResult result = OAuthWebSecurity.VerifyAuthentication(Url.Action("ExternalLoginCallback", new
-            {
-            ReturnUrl = returnUrl
-            }
+            var signInManager = HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+            var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
 
-            ));
-            if (!result.IsSuccessful)
+            var info = await signInManager.GetExternalLoginInfoAsync();
+            if (info == null)
             {
                 return RedirectToAction("ExternalLoginFailure");
             }
 
-            if (OAuthWebSecurity.Login(result.Provider, result.ProviderUserId, createPersistentCookie: false))
+            // Sign in the user with the external login provider if the user already has a login
+            var signInResult = await signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, isPersistent: false);
+            if (signInResult.Succeeded)
             {
                 return RedirectToLocal(returnUrl);
             }
 
             if (User.Identity.IsAuthenticated)
             {
-                // If the current user is logged in add the new account
-                OAuthWebSecurity.CreateOrUpdateAccount(result.Provider, result.ProviderUserId, User.Identity.Name);
+                // If the current user is logged in, add the new account
+                var currentUser = await userManager.FindByNameAsync(User.Identity.Name);
+                await userManager.AddLoginAsync(currentUser, info);
                 return RedirectToLocal(returnUrl);
             }
             else
             {
                 // User is new, ask for their desired membership name
-                string loginData = OAuthWebSecurity.SerializeProviderUserId(result.Provider, result.ProviderUserId);
-                ViewBag.ProviderDisplayName = OAuthWebSecurity.GetOAuthClientData(result.Provider).DisplayName;
+                string loginData = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{info.LoginProvider}|{info.ProviderKey}"));
+                ViewBag.ProviderDisplayName = info.ProviderDisplayName ?? info.LoginProvider;
                 ViewBag.ReturnUrl = returnUrl;
-                return View("ExternalLoginConfirmation", new RegisterExternalLoginModel{UserName = result.UserName, ExternalLoginData = loginData});
+                string userName = info.Principal.FindFirstValue(ClaimTypes.Name) ?? info.Principal.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+                return View("ExternalLoginConfirmation", new RegisterExternalLoginModel { UserName = userName, ExternalLoginData = loginData });
             }
         }
 
@@ -272,39 +299,61 @@ namespace MvcMusicStore.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
-        public ActionResult ExternalLoginConfirmation(RegisterExternalLoginModel model, string returnUrl)
+        public async Task<ActionResult> ExternalLoginConfirmation(RegisterExternalLoginModel model, string returnUrl)
         {
             string provider = null;
             string providerUserId = null;
-            if (User.Identity.IsAuthenticated || !OAuthWebSecurity.TryDeserializeProviderUserId(model.ExternalLoginData, out provider, out providerUserId))
+
+            if (User.Identity.IsAuthenticated)
+            {
+                return RedirectToAction("Manage");
+            }
+
+            // Deserialize provider info from base64
+            try
+            {
+                string decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(model.ExternalLoginData ?? string.Empty));
+                var parts = decoded.Split('|');
+                if (parts.Length != 2)
+                    return RedirectToAction("Manage");
+                provider = parts[0];
+                providerUserId = parts[1];
+            }
+            catch
             {
                 return RedirectToAction("Manage");
             }
 
             if (ModelState.IsValid)
             {
-                // Insert a new user into the database
-                using (UsersContext db = new UsersContext())
+                var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+                var signInManager = HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+
+                var existingUser = await userManager.FindByNameAsync(model.UserName);
+                if (existingUser == null)
                 {
-                    UserProfile user = db.UserProfiles.FirstOrDefault(u => u.UserName.ToLower() == model.UserName.ToLower());
-                    // Check if user already exists
-                    if (user == null)
+                    var newUser = new IdentityUser { UserName = model.UserName };
+                    var createResult = await userManager.CreateAsync(newUser);
+                    if (createResult.Succeeded)
                     {
-                        // Insert name into the profile table
-                        db.UserProfiles.Add(new UserProfile{UserName = model.UserName});
-                        db.SaveChanges();
-                        OAuthWebSecurity.CreateOrUpdateAccount(provider, providerUserId, model.UserName);
-                        OAuthWebSecurity.Login(provider, providerUserId, createPersistentCookie: false);
+                        var loginInfo = new UserLoginInfo(provider, providerUserId, provider);
+                        await userManager.AddLoginAsync(newUser, loginInfo);
+                        await signInManager.SignInAsync(newUser, isPersistent: false);
                         return RedirectToLocal(returnUrl);
                     }
                     else
                     {
-                        ModelState.AddModelError("UserName", "User name already exists. Please enter a different user name.");
+                        foreach (var error in createResult.Errors)
+                            ModelState.AddModelError("", error.Description);
                     }
+                }
+                else
+                {
+                    ModelState.AddModelError("UserName", "User name already exists. Please enter a different user name.");
                 }
             }
 
-            ViewBag.ProviderDisplayName = OAuthWebSecurity.GetOAuthClientData(provider).DisplayName;
+            ViewBag.ProviderDisplayName = provider;
             ViewBag.ReturnUrl = returnUrl;
             return View(model);
         }
@@ -318,25 +367,26 @@ namespace MvcMusicStore.Controllers
         }
 
         [AllowAnonymous]
-        [ChildActionOnly]
         public ActionResult ExternalLoginsList(string returnUrl)
         {
             ViewBag.ReturnUrl = returnUrl;
-            return PartialView("_ExternalLoginsListPartial", OAuthWebSecurity.RegisteredClientData);
+            // Return empty list; external providers are configured at startup
+            return PartialView("_ExternalLoginsListPartial", new List<Microsoft.AspNetCore.Authentication.AuthenticationScheme>());
         }
 
-        [ChildActionOnly]
-        public ActionResult RemoveExternalLogins()
+        public async Task<ActionResult> RemoveExternalLogins()
         {
-            ICollection<OAuthAccount> accounts = OAuthWebSecurity.GetAccountsFromUserName(User.Identity.Name);
+            var userManager = HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+            var currentUser = await userManager.FindByNameAsync(User.Identity.Name);
+            var logins = currentUser != null ? await userManager.GetLoginsAsync(currentUser) : new List<UserLoginInfo>();
             List<ExternalLogin> externalLogins = new List<ExternalLogin>();
-            foreach (OAuthAccount account in accounts)
+            foreach (var login in logins)
             {
-                AuthenticationClientData clientData = OAuthWebSecurity.GetOAuthClientData(account.Provider);
-                externalLogins.Add(new ExternalLogin{Provider = account.Provider, ProviderDisplayName = clientData.DisplayName, ProviderUserId = account.ProviderUserId, });
+                externalLogins.Add(new ExternalLogin { Provider = login.LoginProvider, ProviderDisplayName = login.ProviderDisplayName ?? login.LoginProvider, ProviderUserId = login.ProviderKey });
             }
 
-            ViewBag.ShowRemoveButton = externalLogins.Count > 1 || OAuthWebSecurity.HasLocalAccount(WebSecurity.GetUserId(User.Identity.Name));
+            bool hasLocalAccount = currentUser != null && await userManager.HasPasswordAsync(currentUser);
+            ViewBag.ShowRemoveButton = externalLogins.Count > 1 || hasLocalAccount;
             return PartialView("_RemoveExternalLoginsPartial", externalLogins);
         }
 
@@ -372,10 +422,23 @@ namespace MvcMusicStore.Controllers
 
             public string ReturnUrl { get; private set; }
 
-            public override void ExecuteResult(ControllerContext context)
+            public override async Task ExecuteResultAsync(ActionContext context)
             {
-                OAuthWebSecurity.RequestAuthentication(Provider, ReturnUrl);
+                await context.HttpContext.ChallengeAsync(Provider, new AuthenticationProperties { RedirectUri = ReturnUrl });
             }
+        }
+
+        private enum MembershipCreateStatus
+        {
+            DuplicateUserName,
+            DuplicateEmail,
+            InvalidPassword,
+            InvalidEmail,
+            InvalidAnswer,
+            InvalidQuestion,
+            InvalidUserName,
+            ProviderError,
+            UserRejected,
         }
 
         private static string ErrorCodeToString(MembershipCreateStatus createStatus)

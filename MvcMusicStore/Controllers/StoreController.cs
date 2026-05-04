@@ -3,13 +3,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Web;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
 
 namespace MvcMusicStore.Controllers
 {
     public class StoreController : Controller
     {
-        MusicStoreEntities storeDB = new MusicStoreEntities();
+        private readonly MusicStoreEntities storeDB;
+
+        public StoreController(MusicStoreEntities storeDB)
+        {
+            this.storeDB = storeDB;
+        }
         //
         // GET: /Store/
         public ActionResult Index()
@@ -33,7 +40,7 @@ namespace MvcMusicStore.Controllers
             return View(album);
         }
 
-        [ChildActionOnly]
+        [NonAction]
         public ActionResult GenreMenu()
         {
             var genres = storeDB.Genres

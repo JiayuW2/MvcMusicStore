@@ -1,15 +1,24 @@
 using System;
 using System.Linq;
-using System.Web.Mvc;
+using System.Threading.Tasks;
 using MvcMusicStore.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
 
 namespace MvcMusicStore.Controllers
 {
     [Authorize]
     public class CheckoutController : Controller
     {
-        MusicStoreEntities storeDB = new MusicStoreEntities();
+        private readonly MusicStoreEntities storeDB;
         const string PromoCode = "FREE";
+
+        public CheckoutController(MusicStoreEntities storeDB)
+        {
+            this.storeDB = storeDB;
+        }
         //
         // GET: /Checkout/
         public ActionResult AddressAndPayment()
@@ -20,10 +29,10 @@ namespace MvcMusicStore.Controllers
         //
         // POST: /Checkout/AddressAndPayment
         [HttpPost]
-        public ActionResult AddressAndPayment(FormCollection values)
+        public async Task<ActionResult> AddressAndPayment(IFormCollection values)
         {
             var order = new Order();
-            TryUpdateModel(order);
+            await TryUpdateModelAsync(order);
             try
             {
                 if (string.Equals(values["PromoCode"], PromoCode, StringComparison.OrdinalIgnoreCase) == false)

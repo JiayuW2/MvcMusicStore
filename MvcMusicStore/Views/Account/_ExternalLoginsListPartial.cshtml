@@ -1,4 +1,4 @@
-﻿@model ICollection<AuthenticationClientData>
+@model ICollection<Microsoft.AspNetCore.Authentication.AuthenticationScheme>
 
 @if (Model.Count == 0)
 {
@@ -15,9 +15,9 @@ else
     <fieldset id="socialLoginList">
         <legend>Log in using another service</legend>
         <p>
-        @foreach (AuthenticationClientData p in Model)
+        @foreach (Microsoft.AspNetCore.Authentication.AuthenticationScheme p in Model)
         {
-            <button type="submit" name="provider" value="@p.AuthenticationClient.ProviderName" title="Log in using your @p.DisplayName account">@p.DisplayName</button>
+<button type="submit" name="provider" value="@p.Name" title="Log in using your @p.DisplayName account">@p.DisplayName</button>
         }
         </p>
     </fieldset>

@@ -1,4 +1,4 @@
-﻿@model MvcMusicStore.Models.LocalPasswordModel
+@model MvcMusicStore.Models.LocalPasswordModel
 @{
     ViewBag.Title = "Manage Account";
 }
@@ -21,12 +21,18 @@ else
 }
 
 <section id="externalLogins">
-    @Html.Action("RemoveExternalLogins")
+    @await Component.InvokeAsync("RemoveExternalLogins")
 
     <h3>Add an external login</h3>
-    @Html.Action("ExternalLoginsList", new { ReturnUrl = ViewBag.ReturnUrl })
+    @await Component.InvokeAsync("ExternalLoginsList", new { ReturnUrl = (string)ViewBag.ReturnUrl })
 </section>
 
 @section Scripts {
-    @Scripts.Render("~/bundles/jqueryval")
+    <script src="~/Scripts/jquery.unobtrusive-ajax.min.js"></script>
+<script src="~/Scripts/jquery.unobtrusive-ajax.js"></script>
+<script src="~/Scripts/jquery.validate.min.js"></script>
+<script src="~/Scripts/jquery.validate.js"></script>
+<script src="~/Scripts/jquery.validate.unobtrusive.js"></script>
+<script src="~/Scripts/jquery.validate.unobtrusive.min.js"></script>
+<script src="~/Scripts/jquery.validate-vsdoc.js"></script>
 }
