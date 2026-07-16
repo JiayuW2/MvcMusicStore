@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>@ViewBag.Title - MVC Music Store</title>
+        <link href="~/favicon.ico" rel="shortcut icon" type="image/x-icon" />
+        <meta name="viewport" content="width=device-width" />
+        <link rel="stylesheet" href="~/Content/Site.css" />
+        <script src="~/Scripts/modernizr-2.5.3.js"></script>
+    </head>
+    <body>
+        <header>
+            <div class="content-wrapper">
+                <div class="float-left">
+                    <p class="site-title"><a asp-action="Index" asp-controller="Home">ASP.NET MVC Music Store</a></p>
+                </div>
+                <div class="float-right">
+                    <section id="login">
+                        <partial name="_LoginPartial" />
+                    </section>
+                    <nav>
+                        <ul id="menu">
+                            <li><a asp-action="Index" asp-controller="Home">Home</a></li>
+                            <li><a asp-action="Index" asp-controller="Store">Store</a></li>
+                            <li>@await Component.InvokeAsync("CartSummary")</li>
+                        </ul>
+                    </nav>
+                </div>
+            </div>
+        </header>
+        <div id="body">
+            @await Component.InvokeAsync("GenreMenu")
+            @RenderSection("featured", required: false)
+            <section class="content-wrapper main-content clear-fix">
+                @RenderBody()
+            </section>
+        </div>
+        <footer>
+            <div class="content-wrapper">
+                <div class="float-left">
+                    <p><a href="http://mvcmusicstore.codeplex.com">mvcmusicstore.codeplex.com</a></p>
+                </div>
+                <div class="float-right">
+                    <p><a asp-action="Index" asp-controller="StoreManager">Admin</a></p>
+                </div>
+            </div>
+        </footer>
+
+        <script src="~/Scripts/jquery-1.7.1.min.js"></script>
+        @RenderSection("scripts", required: false)
+    </body>
+</html>

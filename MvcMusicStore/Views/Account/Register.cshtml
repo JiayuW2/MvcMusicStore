@@ -1,0 +1,37 @@
+@model MvcMusicStore.Models.RegisterModel
+@{
+    ViewBag.Title = "Register";
+}
+
+<hgroup class="title">
+    <h1>@ViewBag.Title.</h1>
+    <h2>Create a new account.</h2>
+</hgroup>
+
+<form asp-action="Register" asp-controller="Account" method="post">
+    <div asp-validation-summary="All"></div>
+
+    <fieldset>
+        <legend>Registration Form</legend>
+        <ol>
+            <li>
+                <label asp-for="UserName"></label>
+                <input asp-for="UserName" />
+            </li>
+            <li>
+                <label asp-for="Password"></label>
+                <input asp-for="Password" type="password" />
+            </li>
+            <li>
+                <label asp-for="ConfirmPassword"></label>
+                <input asp-for="ConfirmPassword" type="password" />
+            </li>
+        </ol>
+        <input type="submit" value="Register" />
+    </fieldset>
+</form>
+
+@section Scripts {
+    <script src="~/Scripts/jquery.validate.min.js"></script>
+    <script src="~/Scripts/jquery.validate.unobtrusive.min.js"></script>
+}

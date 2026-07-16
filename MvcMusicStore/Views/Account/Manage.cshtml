@@ -1,0 +1,33 @@
+@model MvcMusicStore.Models.LocalPasswordModel
+@{
+    ViewBag.Title = "Manage Account";
+}
+
+<hgroup class="title">
+    <h1>@ViewBag.Title.</h1>
+</hgroup>
+
+<p class="message-success">@ViewBag.StatusMessage</p>
+
+<p>You're logged in as <strong>@User.Identity.Name</strong>.</p>
+
+@if (ViewBag.HasLocalPassword)
+{
+    <partial name="_ChangePasswordPartial" />
+}
+else
+{
+    <partial name="_SetPasswordPartial" />
+}
+
+<section id="externalLogins">
+    @await Component.InvokeAsync("RemoveExternalLogins")
+
+    <h3>Add an external login</h3>
+    @await Component.InvokeAsync("ExternalLoginsList", new { ReturnUrl = (string)ViewBag.ReturnUrl })
+</section>
+
+@section Scripts {
+    <script src="~/Scripts/jquery.validate.min.js"></script>
+    <script src="~/Scripts/jquery.validate.unobtrusive.min.js"></script>
+}

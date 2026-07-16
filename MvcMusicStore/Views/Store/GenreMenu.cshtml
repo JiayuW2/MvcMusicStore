@@ -1,0 +1,14 @@
+@model IEnumerable<MvcMusicStore.Models.Genre>
+
+<nav id="categories">
+    <ul>
+        @foreach (var genre in Model)
+        {
+            <li><a asp-action="Browse" asp-controller="Store" asp-route-genre="@genre.Name">@genre.Name</a>
+            </li>
+        }
+
+        <li><a asp-action="Index" asp-controller="Store">More...</a>
+        </li>
+    </ul>
+</nav>
